@@ -1,0 +1,5 @@
+{
+  "name": "AutoOffer Selector",
+  "description": "Automated car offer PNG selection and ZIP generation tool.",
+  "requestFramePermissions": []
+}
