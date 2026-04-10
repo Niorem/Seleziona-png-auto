@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { 
   FolderOpen, 
   Search, 
@@ -21,7 +21,7 @@ import JSZip from 'jszip';
 import Fuse from 'fuse.js';
 import { cn } from './lib/utils';
 import { CarFile, MatchResult } from './types';
-import { parseCarRequests } from './services/geminiService';
+import { parseCarRequests, parseCarRequestsLocally } from './services/geminiService';
 
 export default function App() {
   const [folderHandle, setFolderHandle] = useState<FileSystemDirectoryHandle | null>(null);
@@ -60,6 +60,20 @@ export default function App() {
   useEffect(() => {
     return () => { fileUrls.forEach(url => URL.revokeObjectURL(url)); };
   }, []);
+
+  // Live preview: parse text with local parser as user types (debounced 600ms)
+  const [previewCars, setPreviewCars] = useState<{ brand: string; model: string }[]>([]);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    if (!inputText.trim()) { setPreviewCars([]); return; }
+    debounceRef.current = setTimeout(() => {
+      const parsed = parseCarRequestsLocally(inputText);
+      setPreviewCars(parsed.filter(c => c.brand && c.model).map(c => ({ brand: c.brand, model: c.model })));
+    }, 600);
+    return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
+  }, [inputText]);
 
   const scanFolder = useCallback(async (handle: any) => {
     const files: CarFile[] = [];
@@ -270,12 +284,46 @@ export default function App() {
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Input Testo</span>
             </div>
 
-            <textarea
-              value={inputText}
-              onChange={(e) => setInputText(e.target.value)}
-              placeholder="Incolla qui l'elenco delle auto richieste dal cliente..."
-              className="w-full min-h-[350px] p-4 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all resize-none custom-scrollbar"
-            />
+            <div className="relative">
+              <textarea
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                placeholder={"Incolla qui l'elenco delle auto richieste dal cliente...\n\nEsempi supportati:\n• FIAT 500 1.0 Hybrid\n• Alfa Romeo Giulia 2.2 Diesel\n• BMW Serie 3 320d"}
+                className="w-full min-h-[280px] p-4 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all resize-none custom-scrollbar"
+              />
+              {inputText.trim() && (
+                <button
+                  onClick={() => setInputText('')}
+                  className="absolute top-2 right-2 p-1 text-slate-300 hover:text-slate-500 hover:bg-slate-100 rounded-md transition-all"
+                  title="Cancella testo"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {previewCars.length > 0 && (
+              <motion.div
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="p-3 bg-indigo-50 border border-indigo-100 rounded-xl"
+              >
+                <p className="text-[10px] font-bold text-indigo-400 uppercase tracking-widest mb-2">
+                  {previewCars.length} auto rilevate
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {previewCars.map((car, i) => (
+                    <span
+                      key={i}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-indigo-200 rounded-lg text-xs font-bold text-indigo-700 shadow-sm"
+                    >
+                      <Car className="w-3 h-3 text-indigo-400" />
+                      {car.brand} {car.model}
+                    </span>
+                  ))}
+                </div>
+              </motion.div>
+            )}
 
             <button
               onClick={performMatching}
