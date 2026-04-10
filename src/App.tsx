@@ -168,8 +168,10 @@ export default function App() {
       const link = document.createElement("a");
       link.href = url;
       link.download = zipName;
+      document.body.appendChild(link);
       link.click();
-      URL.revokeObjectURL(url);
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
     } catch (error) {
       console.error("Error generating ZIP:", error);
     } finally {
