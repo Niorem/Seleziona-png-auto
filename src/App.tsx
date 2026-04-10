@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { 
   FolderOpen, 
   Search, 
@@ -30,6 +30,36 @@ export default function App() {
   const [isParsing, setIsParsing] = useState(false);
   const [results, setResults] = useState<MatchResult[]>([]);
   const [isGeneratingZip, setIsGeneratingZip] = useState(false);
+  const [fileUrls, setFileUrls] = useState<Map<string, string>>(new Map());
+
+  // Create object URLs for preview images when results change
+  useEffect(() => {
+    const createUrls = async () => {
+      const filesToLoad = new Set<CarFile>();
+      for (const res of results) {
+        if (res.selectedFile) filesToLoad.add(res.selectedFile);
+        res.matches.forEach(m => filesToLoad.add(m));
+      }
+      const newUrls = new Map<string, string>();
+      for (const carFile of filesToLoad) {
+        try {
+          const file = await carFile.handle.getFile();
+          const url = URL.createObjectURL(file);
+          newUrls.set(carFile.name, url);
+        } catch (_) {}
+      }
+      setFileUrls(prev => {
+        const merged = new Map([...prev, ...newUrls]);
+        return merged;
+      });
+    };
+    if (results.length > 0) createUrls();
+  }, [results]);
+
+  // Clean up object URLs on unmount
+  useEffect(() => {
+    return () => { fileUrls.forEach(url => URL.revokeObjectURL(url)); };
+  }, []);
 
   const scanFolder = useCallback(async (handle: any) => {
     const files: CarFile[] = [];
@@ -388,8 +418,16 @@ export default function App() {
                         animate={{ opacity: 1, y: 0 }}
                         className="mt-4 flex items-center gap-3 p-3 bg-slate-50 rounded-xl border border-slate-100 group-hover:border-indigo-200 transition-colors"
                       >
-                        <div className="w-8 h-8 bg-white rounded-lg flex items-center justify-center shadow-sm">
-                          <FileImage className="w-4 h-4 text-indigo-500" />
+                        <div className="w-16 h-16 bg-white rounded-xl flex items-center justify-center shadow-sm overflow-hidden border border-slate-100 flex-shrink-0">
+                          {fileUrls.get(res.selectedFile.name) ? (
+                            <img
+                              src={fileUrls.get(res.selectedFile.name)}
+                              alt={res.selectedFile.name}
+                              className="w-full h-full object-contain p-1"
+                            />
+                          ) : (
+                            <FileImage className="w-6 h-6 text-indigo-400" />
+                          )}
                         </div>
                         <div className="flex-1 min-w-0">
                           <p className="text-xs font-bold text-slate-700 truncate">{res.selectedFile.name}</p>
@@ -414,8 +452,16 @@ export default function App() {
                               onClick={() => handleSelectFile(res.requestId, match)}
                               className="flex items-center gap-3 p-3 bg-white border border-slate-200 hover:border-indigo-500 hover:ring-2 hover:ring-indigo-500/10 rounded-xl text-xs font-semibold text-slate-700 text-left transition-all group/item"
                             >
-                              <div className="w-6 h-6 bg-slate-50 rounded-md flex items-center justify-center group-hover/item:bg-indigo-50 transition-colors">
-                                <ChevronRight className="w-3 h-3 text-slate-400 group-hover/item:text-indigo-500" />
+                              <div className="w-14 h-14 bg-slate-50 rounded-lg flex items-center justify-center group-hover/item:bg-indigo-50 transition-colors overflow-hidden flex-shrink-0 border border-slate-100">
+                                {fileUrls.get(match.name) ? (
+                                  <img
+                                    src={fileUrls.get(match.name)}
+                                    alt={match.name}
+                                    className="w-full h-full object-contain p-1"
+                                  />
+                                ) : (
+                                  <ChevronRight className="w-3 h-3 text-slate-400 group-hover/item:text-indigo-500" />
+                                )}
                               </div>
                               <span className="truncate">{match.name}</span>
                             </button>
